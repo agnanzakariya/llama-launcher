@@ -6,6 +6,15 @@ Aplikasi Windows untuk memilih dan menjalankan model GGUF lokal dengan [llama.cp
 
 Aplikasi yang hanya mendukung Ollama bisa langsung memakai model di `llama-server` tanpa memasang Ollama.
 
+## Unduh
+
+Ambil installer dari [halaman Releases](https://github.com/agnanzakariya/llama-launcher/releases/latest):
+
+- **SelfContained (47 MB):** pilihan paling aman, .NET sudah termasuk.
+- **Versi biasa (2 MB):** kalau PC sudah punya .NET 11.
+
+Installer belum punya tanda tangan digital, jadi Windows SmartScreen bisa menampilkan peringatan.
+
 ## Fitur
 
 - Mencari `llama-server.exe`, file `.gguf`, dan folder model Ollama secara otomatis.

@@ -18,6 +18,7 @@ h2 { font-size:1.4rem; margin:56px 0 12px; }
 .lead { font-size:1.2rem; color:var(--soft); margin:0 0 28px; }
 a { color:var(--green); }
 .button { display:inline-block; background:var(--green); color:var(--on); padding:12px 22px; border-radius:10px; font-weight:600; text-decoration:none; }
+.note { color:var(--soft); font-size:.95rem; margin:14px 0 0; }
 a:focus-visible { outline:3px solid var(--green); outline-offset:3px; }
 li { margin:6px 0; }
 dl { margin:0; border-top:1px solid var(--line); }
@@ -33,7 +34,9 @@ code { font-family:"Cascadia Code",Consolas,monospace; }
 <img src="icon.png" alt="">
 <h1>Llama Launcher</h1>
 <p class="lead">Pilih model GGUF di komputer Anda, jalankan dengan llama.cpp, dan pakai dari aplikasi yang mendukung Ollama.</p>
-<a class="button" href="https://github.com/agnanzakariya/llama-launcher">Lihat di GitHub</a>
+<a class="button" href="https://github.com/agnanzakariya/llama-launcher/releases/download/v1.0.1/LlamaLauncher-Setup-1.0.1-SelfContained.exe">Unduh untuk Windows (47 MB)</a>
+<p class="note">Versi 1.0.1, Windows 64-bit. Sudah punya .NET 11? <a href="https://github.com/agnanzakariya/llama-launcher/releases/download/v1.0.1/LlamaLauncher-Setup-1.0.1.exe">Unduh versi kecil (2 MB)</a>. <a href="https://github.com/agnanzakariya/llama-launcher">Lihat kode di GitHub</a>.</p>
+<p class="note">Installer belum punya tanda tangan digital, jadi Windows SmartScreen bisa menampilkan peringatan.</p>
 </header>
 
 <h2>Yang bisa dilakukan</h2>
@@ -47,7 +50,7 @@ code { font-family:"Cascadia Code",Consolas,monospace; }
 <h2>Cara memakai</h2>
 <ol>
 <li>Siapkan <a href="https://github.com/ggml-org/llama.cpp/releases">llama.cpp untuk Windows</a> dan satu model chat <code>.gguf</code>.</li>
-<li>Buka Llama Launcher, pilih model, lalu klik <strong>Jalankan</strong>.</li>
+<li>Pasang dan buka Llama Launcher, pilih model, lalu klik <strong>Jalankan</strong>.</li>
 <li>Di aplikasi Anda, pilih Ollama sebagai penyedia AI dan kosongkan nama model.</li>
 </ol>
 
