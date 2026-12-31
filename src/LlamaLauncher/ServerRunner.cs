@@ -42,8 +42,8 @@ public sealed class ServerRunner(string logPath)
             foreach (var port in new[] { llamaPort, ollamaPort })
                 if (PortInUse(port))
                 {
-                    Fail($"Port {port} sudah dipakai program lain." +
-                        (port == LauncherConfig.DefaultOllamaPort ? " Mungkin Ollama sedang berjalan; tutup dulu atau ganti port." : ""));
+                    Fail($"Port {port} is already in use by another program." +
+                        (port == LauncherConfig.DefaultOllamaPort ? " Ollama may be running; close it or change the port." : ""));
                     return;
                 }
             var info = new ProcessStartInfo(exe)
@@ -67,7 +67,7 @@ public sealed class ServerRunner(string logPath)
             {
                 log.Dispose();
                 process.Dispose();
-                Fail("llama-server gagal dibuka: " + e.Message);
+                Fail("Could not start llama-server: " + e.Message);
                 return;
             }
             ChildProcesses.Track(process);
@@ -114,10 +114,10 @@ public sealed class ServerRunner(string logPath)
                 }
                 await Task.Delay(400, ct);
             }
-            error = $"llama-server berhenti (kode {process.ExitCode}). Klik Lihat log untuk detailnya.";
+            error = $"llama-server stopped (code {process.ExitCode}). Click View log for details.";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception e) { error = $"Port {OllamaPort} tidak bisa dipakai: {e.Message}"; }
+        catch (Exception e) { error = $"Port {OllamaPort} cannot be used: {e.Message}"; }
         finally
         {
             if (bridge is not null)

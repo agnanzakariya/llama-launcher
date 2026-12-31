@@ -2,7 +2,7 @@
 #define AppName "Llama Launcher"
 #define AppExe "LlamaLauncher.exe"
 #ifndef AppVersion
-  #define AppVersion "1.0.2"
+  #define AppVersion "1.0.3"
 #endif
 #ifndef Suffix
   #define Suffix ""
@@ -25,10 +25,13 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\assets\LlamaLauncher.ico
+#ifdef Sign
+SignTool=signer
+#endif
 
 [Tasks]
-Name: autostart; Description: "Jalankan otomatis saat Windows menyala"
-Name: desktopicon; Description: "Buat ikon di Desktop"
+Name: autostart; Description: "Start automatically with Windows"
+Name: desktopicon; Description: "Create a desktop icon"
 
 [InstallDelete]
 ; Sisa versi SelfContained akan mengganggu versi biasa bila dipasang menimpanya.
@@ -46,9 +49,17 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LlamaLauncher"; ValueData: """{app}\{#AppExe}"" --auto"; Tasks: autostart
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Buka {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
+; Dipakai oleh fitur update di aplikasi.
+Filename: "{app}\{#AppExe}"; Parameters: "--auto"; Flags: nowait; Check: Relaunch('auto')
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: Relaunch('window')
 
 [Code]
+function Relaunch(Mode: String): Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|}') = Mode;
+end;
+
 // Autostart juga bisa dinyalakan dari aplikasinya, jadi selalu dibersihkan di sini.
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin

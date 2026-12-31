@@ -13,7 +13,7 @@ Ambil installer dari [halaman Releases](https://github.com/agnanzakariya/llama-l
 - **SelfContained (47 MB):** pilihan paling aman, .NET sudah termasuk.
 - **Versi biasa (2 MB):** kalau PC sudah punya .NET 11.
 
-Installer belum punya tanda tangan digital, jadi Windows SmartScreen bisa menampilkan peringatan.
+Installer ditandatangani dengan sertifikat self-signed, jadi Windows SmartScreen masih bisa menampilkan peringatan.
 
 ## Fitur
 
@@ -21,6 +21,7 @@ Installer belum punya tanda tangan digital, jadi Windows SmartScreen bisa menamp
 - Ganti model, panjang konteks, dan port dari satu jendela.
 - Bisa menyala otomatis bersama Windows dengan model terakhir.
 - Tetap berjalan di background saat di-minimize, dengan ikon di dekat jam.
+- Memberi tahu kalau ada versi baru di GitHub Releases, dan bisa memasangnya langsung dari aplikasi. Pengecekan dilakukan saat aplikasi dibuka dan setiap 6 jam.
 - Memberi peringatan kalau RAM kosong tidak cukup untuk model yang dipilih.
 - Hanya bisa diakses dari komputer sendiri (`127.0.0.1`).
 
@@ -49,7 +50,15 @@ Butuh .NET SDK 11 dan [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 .\build.ps1 -SelfContained   # .NET ikut di dalam installer
 ```
 
-Skrip ini menjalankan uji dulu, lalu menaruh installer di `artifacts\`. Untuk menjalankan ujinya saja:
+Untuk menandatangani hasil build, buat dulu sertifikat self-signed sekali saja. Tanpa sertifikat, build tetap jalan tetapi hasilnya tidak ditandatangani.
+
+```powershell
+.\installer\new-signing-cert.ps1 -Publisher "Nama Anda"
+```
+
+Sertifikat dari penerbit resmi bisa dipakai lewat `.\build.ps1 -CertThumbprint <thumbprint>`.
+
+`build.ps1` menjalankan uji dulu, lalu menaruh installer di `artifacts\`. Untuk menjalankan ujinya saja:
 
 ```powershell
 dotnet run --project tests\LlamaLauncher.Tests
@@ -57,6 +66,7 @@ dotnet run --project tests\LlamaLauncher.Tests
 
 ## Batasan
 
+- Tampilan aplikasi hanya tersedia dalam bahasa Inggris.
 - Input gambar belum didukung karena file `mmproj` tidak dimuat.
 - Unduh dan hapus model lewat API Ollama (`/api/pull`, `/api/delete`) tidak tersedia.
 - Sebagian model dari Ollama mungkin tidak cocok dengan llama.cpp.

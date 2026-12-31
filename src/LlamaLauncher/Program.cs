@@ -27,6 +27,10 @@ static class Program
         var import = Array.IndexOf(args, "--import");
         if (import >= 0 && import + 1 < args.Length && !File.Exists(path))
             LauncherConfig.Load(args[import + 1]).Save(path);
-        Application.Run(new MainForm(path, args.Contains("--auto"), show));
+        var form = new MainForm(path, args.Contains("--auto"), show);
+        Application.Run(form);
+        if (form.PendingSetup is not { } setup) return;
+        mutex.Dispose(); // installer menolak jalan selama mutex ini masih ada
+        System.Diagnostics.Process.Start(setup)?.Dispose();
     }
 }

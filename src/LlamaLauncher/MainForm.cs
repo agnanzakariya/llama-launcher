@@ -15,18 +15,28 @@ sealed class MainForm : Form
     (RunState, string)? shown;
 
     readonly NotifyIcon tray = new() { Text = Title, Visible = true };
-    readonly ToolStripMenuItem trayStop = new("Hentikan model");
+    readonly ToolStripMenuItem trayStop = new("Stop model");
     FormWindowState restoreState = FormWindowState.Normal;
     bool loaded, exiting, hintShown;
+
+    readonly System.Windows.Forms.Timer updateTimer = new() { Interval = (int)TimeSpan.FromHours(6).TotalMilliseconds };
+    readonly Label updateText = Info();
+    readonly FlowLayoutPanel updateBar;
+    readonly Button updateNow;
+    UpdateInfo? update;
+    Version? notified;
+
+    /// <summary>Installer yang harus dijalankan Program setelah aplikasi ini tertutup.</summary>
+    public ProcessStartInfo? PendingSetup { get; private set; }
 
     readonly Label serverText = Info(), ollamaText = Info(), dirsText = Info(), status = Info();
     readonly ListView list = new()
     {
         Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false,
-        HideSelection = false, HeaderStyle = ColumnHeaderStyle.Nonclickable, MinimumSize = new(0, 160)
+        HideSelection = false, HeaderStyle = ColumnHeaderStyle.Nonclickable, MinimumSize = new(0, 110)
     };
     readonly ComboBox ctx = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 90 };
-    readonly CheckBox auto = new() { Text = "Jalankan otomatis saat Windows menyala", AutoSize = true, Margin = new(16, 6, 3, 3) };
+    readonly CheckBox auto = new() { Text = "Start automatically with Windows", AutoSize = true, Margin = new(16, 6, 3, 3) };
     readonly TextBox apiPort = new() { Width = 70 }, llamaPort = new() { Width = 70 };
     readonly Button run, stop, chat;
 
@@ -44,25 +54,32 @@ sealed class MainForm : Form
         using (var icon = typeof(MainForm).Assembly.GetManifestResourceStream("icon")!) Icon = tray.Icon = new Icon(icon);
         Font = new Font("Segoe UI", 9.5f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new(820, 560);
-        MinimumSize = new(740, 520);
+        ClientSize = new(820, 620);
+        MinimumSize = new(740, 600);
         StartPosition = FormStartPosition.CenterScreen;
 
-        run = MakeButton("Jalankan", async () => await StartModel(true));
-        stop = MakeButton("Hentikan", async () => await runner.StopAsync());
-        chat = MakeButton("Buka chat", () => Open($"http://127.0.0.1:{runner.LlamaPort}"));
+        run = MakeButton("Run", async () => await StartModel(true));
+        stop = MakeButton("Stop", async () => await runner.StopAsync());
+        chat = MakeButton("Open chat", () => Open($"http://127.0.0.1:{runner.LlamaPort}"));
+        updateNow = MakeButton("Update now", async () => await InstallUpdate());
+        updateBar = Row(updateText, updateNow, MakeButton("What's new", () => Open(update!.PageUrl)));
+        updateBar.BackColor = Color.FromArgb(255, 240, 200);
+        updateBar.Padding = new(6);
+        updateBar.Visible = false;
         BuildLayout();
 
         trayStop.Click += async (_, _) => await runner.StopAsync();
         tray.ContextMenuStrip = new ContextMenuStrip();
         tray.ContextMenuStrip.Items.AddRange([
-            new ToolStripMenuItem("Buka Llama Launcher", null, (_, _) => ShowWindow()), trayStop, new ToolStripSeparator(),
-            new ToolStripMenuItem("Keluar", null, (_, _) => { exiting = true; Close(); })]);
+            new ToolStripMenuItem("Open Llama Launcher", null, (_, _) => ShowWindow()), trayStop,
+            new ToolStripMenuItem("Check for updates", null, async (_, _) => await CheckForUpdates(true)), new ToolStripSeparator(),
+            new ToolStripMenuItem("Exit", null, (_, _) => { exiting = true; Close(); })]);
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
+        tray.BalloonTipClicked += (_, _) => ShowWindow();
 
         list.Columns.Add("Model", 540);
-        list.Columns.Add("Ukuran", 90);
-        list.Columns.Add("Sumber", 90);
+        list.Columns.Add("Size", 90);
+        list.Columns.Add("Source", 90);
         list.ItemActivate += async (_, _) => await StartModel(true);
         ctx.Items.AddRange(["4096", "8192", "16384", "32768"]);
         ctx.SelectedItem = $"{config.Ctx}";
@@ -73,7 +90,7 @@ sealed class MainForm : Form
         auto.Click += (_, _) =>
         {
             try { Autostart.Enabled = auto.Checked; }
-            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException) { Warn("Autostart gagal diubah: " + e.Message); }
+            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException) { Warn("Could not change autostart: " + e.Message); }
             auto.Checked = Autostart.Enabled;
         };
 
@@ -84,9 +101,15 @@ sealed class MainForm : Form
             loaded = true;
             var wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => BeginInvoke(ShowWindow), null, Timeout.Infinite, false);
             FormClosed += (_, _) => { wait.Unregister(null); tray.Dispose(); };
-            if (!autoRun) return;
-            Hide();
-            await StartModel(false);
+            Updater.CleanUp();
+            updateTimer.Tick += async (_, _) => await CheckForUpdates(false);
+            updateTimer.Start();
+            if (autoRun)
+            {
+                Hide();
+                await StartModel(false);
+            }
+            await CheckForUpdates(false);
         };
         timer.Tick += (_, _) => ShowState();
         timer.Start();
@@ -109,7 +132,7 @@ sealed class MainForm : Form
         Hide();
         if (hintShown) return;
         hintShown = true;
-        tray.ShowBalloonTip(4000, Title, "Launcher tetap berjalan di background. Klik ikon ini untuk membukanya lagi.", ToolTipIcon.Info);
+        tray.ShowBalloonTip(4000, Title, "Still running in the background. Click this icon to open it again.", ToolTipIcon.Info);
     }
 
     void BuildLayout()
@@ -133,22 +156,23 @@ sealed class MainForm : Form
             box.SetColumnSpan(control, 3);
             row++;
         }
-        Path("llama-server", serverText, "Ubah…", PickServer);
-        Path("Ollama", ollamaText, "Ubah…", PickOllama);
-        Path("Folder model", dirsText, "Tambah…", AddFolder);
-        Wide(new Label { Text = "Pilih model yang mau dijalankan:", AutoSize = true, Margin = new(3, 12, 3, 4) });
+        Wide(updateBar);
+        Path("llama-server", serverText, "Change…", PickServer);
+        Path("Ollama", ollamaText, "Change…", PickOllama);
+        Path("Model folders", dirsText, "Add…", AddFolder);
+        Wide(new Label { Text = "Choose a model to run:", AutoSize = true, Margin = new(3, 12, 3, 4) });
         Wide(list, true);
-        Wide(Row(Caption("Konteks (token)"), ctx, auto, MakeButton("Muat ulang daftar", RefreshModels)));
-        Wide(Row(Caption("Port API Ollama"), apiPort, Caption("Port llama.cpp / chat"), llamaPort, MakeButton("Port bawaan", () =>
+        Wide(Row(Caption("Context (tokens)"), ctx, auto, MakeButton("Refresh list", RefreshModels)));
+        Wide(Row(Caption("Ollama API port"), apiPort, Caption("llama.cpp / chat port"), llamaPort, MakeButton("Default ports", () =>
         {
             apiPort.Text = $"{LauncherConfig.DefaultOllamaPort}";
             llamaPort.Text = $"{LauncherConfig.DefaultLlamaPort}";
         })));
-        Wide(Row(run, stop, chat, MakeButton("Lihat log", () =>
+        Wide(Row(run, stop, chat, MakeButton("View log", () =>
         {
             if (File.Exists(logPath)) Open(logPath);
-            else Warn("Belum ada log. Jalankan model dulu.");
-        })));
+            else Warn("There is no log yet. Run a model first.");
+        }), MakeButton("Check for updates", async () => await CheckForUpdates(true))));
         Wide(status);
         Controls.Add(box);
     }
@@ -178,10 +202,10 @@ sealed class MainForm : Form
     {
         var keep = Selected?.Path ?? config.LastModel;
         var exe = ModelScanner.FindOllamaExe();
-        serverText.Text = config.LlamaServer.Length > 0 ? config.LlamaServer : "Tidak ditemukan";
-        ollamaText.Text = $"Program: {(exe.Length > 0 ? exe : "tidak ditemukan")}\n" +
-            $"Model: {(config.OllamaStore.Length > 0 ? config.OllamaStore : "tidak ditemukan")}";
-        dirsText.Text = config.ModelDirs!.Count > 0 ? string.Join('\n', config.ModelDirs) : "Belum ada";
+        serverText.Text = config.LlamaServer.Length > 0 ? config.LlamaServer : "Not found";
+        ollamaText.Text = $"Program: {(exe.Length > 0 ? exe : "not found")}\n" +
+            $"Models: {(config.OllamaStore.Length > 0 ? config.OllamaStore : "not found")}";
+        dirsText.Text = config.ModelDirs!.Count > 0 ? string.Join('\n', config.ModelDirs) : "None yet";
         list.BeginUpdate();
         list.Items.Clear();
         foreach (var m in ModelScanner.ScanGguf(config.ModelDirs).Concat(ModelScanner.ScanOllama(config.OllamaStore)).OrderBy(m => m.Size))
@@ -201,19 +225,19 @@ sealed class MainForm : Form
         if (!ask && !string.Equals(model?.Path, config.LastModel, StringComparison.OrdinalIgnoreCase))
         {
             ShowWindow();
-            status.Text = "Belum ada model terakhir. Pilih model lalu klik Jalankan.";
+            status.Text = "No model has been run yet. Choose one and click Run.";
             return;
         }
         if (model is null || config.LlamaServer.Length == 0)
         {
             ShowWindow();
-            Warn("Pilih model dan llama-server dulu.");
+            Warn("Choose a model and llama-server first.");
             return;
         }
         if (!LauncherConfig.TryParsePorts(apiPort.Text, llamaPort.Text, out var api, out var llama))
         {
             ShowWindow();
-            Warn("Port harus angka 1024 sampai 65535, dan keduanya harus berbeda.");
+            Warn("Ports must be numbers from 1024 to 65535, and the two must be different.");
             return;
         }
         run.Enabled = false;
@@ -222,8 +246,8 @@ sealed class MainForm : Form
             await runner.StopAsync();
             var free = Memory.Free;
             if (ask && model.Size > free * 0.9 && MessageBox.Show(this,
-                $"Model ini {model.Size / GB:0.0} GB, RAM kosong {free / GB:0.0} GB. Komputer bisa menjadi sangat lambat. Tetap jalankan?",
-                "RAM mungkin tidak cukup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                $"This model is {model.Size / GB:0.0} GB and you have {free / GB:0.0} GB of free memory. Your computer may become very slow. Run it anyway?",
+                "There may not be enough memory", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             (config.LastModel, config.Ctx, config.OllamaPort, config.LlamaPort) = (model.Path, int.Parse((string)ctx.SelectedItem!), api, llama);
             config.Save(configPath);
             await runner.StartAsync(config.LlamaServer, model.Path,
@@ -239,13 +263,13 @@ sealed class MainForm : Form
         shown = now;
         status.Text = runner.State switch
         {
-            RunState.Loading => "Memuat model…",
-            RunState.Running => $"Berjalan: {runner.Model}\nAPI Ollama di 127.0.0.1:{runner.OllamaPort}",
-            RunState.Failed => "Gagal: " + runner.Error,
-            _ => "Berhenti."
+            RunState.Loading => "Loading model…",
+            RunState.Running => $"Running: {runner.Model}\nOllama API at 127.0.0.1:{runner.OllamaPort}",
+            RunState.Failed => "Failed: " + runner.Error,
+            _ => "Stopped."
         };
         var busy = runner.State is RunState.Loading or RunState.Running;
-        run.Text = busy ? "Terapkan / ganti model" : "Jalankan";
+        run.Text = busy ? "Apply / switch model" : "Run";
         stop.Enabled = trayStop.Enabled = busy;
         var tip = $"{Title} - {status.Text.Split('\n')[0]}";
         tray.Text = tip.Length > 120 ? tip[..120] + "…" : tip;
@@ -253,9 +277,62 @@ sealed class MainForm : Form
         if (runner.State == RunState.Failed && !Visible && loaded) ShowWindow();
     }
 
+    /// <param name="manual">true bila diminta pengguna, sehingga hasilnya selalu diberitahukan.</param>
+    async Task CheckForUpdates(bool manual)
+    {
+        try { update = await Updater.CheckAsync(); }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (manual) { ShowWindow(); Warn("Could not check for updates: " + e.Message); }
+            return;
+        }
+        if (IsDisposed) return;
+        updateBar.Visible = update is not null;
+        if (update is null)
+        {
+            if (!manual) return;
+            ShowWindow();
+            MessageBox.Show(this, $"You have the latest version ({Updater.Current}).", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        updateText.Text = $"Version {update.Version} is available. You have {Updater.Current}.";
+        if (manual) ShowWindow();
+        else if (notified != update.Version)
+            tray.ShowBalloonTip(8000, "Update available", $"Llama Launcher {update.Version} is ready to install. Click here to update.", ToolTipIcon.Info);
+        notified = update.Version;
+    }
+
+    async Task InstallUpdate()
+    {
+        if (update is not { } target) return;
+        if (target is not { SetupUrl: { } url, Sha256: { } sha }) { Open(target.PageUrl); return; }
+        updateNow.Enabled = false;
+        try
+        {
+            var progress = new Progress<int>(p => updateText.Text = $"Downloading version {target.Version}… {p}%");
+            var setup = await Updater.DownloadAsync(url, sha, Updater.DownloadDir, progress);
+            if (IsDisposed) return;
+            // Pertahankan pilihan autostart, dan lanjutkan model yang sedang jalan setelah update.
+            var resume = runner.State is RunState.Loading or RunState.Running;
+            PendingSetup = new ProcessStartInfo(setup)
+            {
+                UseShellExecute = true,
+                Arguments = $"/SILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS=\"{(Autostart.Enabled ? "" : "!")}autostart\" /relaunch={(resume ? "auto" : "window")}"
+            };
+            exiting = true;
+            Close();
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            updateText.Text = $"Version {target.Version} is available. You have {Updater.Current}.";
+            Warn("The update could not be downloaded: " + e.Message);
+        }
+        finally { updateNow.Enabled = true; }
+    }
+
     void PickServer()
     {
-        using var dialog = new OpenFileDialog { Title = "Pilih llama-server.exe", Filter = "llama-server|llama-server.exe" };
+        using var dialog = new OpenFileDialog { Title = "Choose llama-server.exe", Filter = "llama-server|llama-server.exe" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         config.LlamaServer = dialog.FileName;
         RefreshModels();
@@ -263,17 +340,17 @@ sealed class MainForm : Form
 
     void PickOllama()
     {
-        using var dialog = new FolderBrowserDialog { Description = "Pilih folder model Ollama (berisi manifests dan blobs)", UseDescriptionForTitle = true };
+        using var dialog = new FolderBrowserDialog { Description = "Choose the Ollama models folder (contains manifests and blobs)", UseDescriptionForTitle = true };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         var store = ModelScanner.AsOllamaStore(dialog.SelectedPath);
-        if (store.Length == 0) { Warn("Folder itu tidak berisi model Ollama."); return; }
+        if (store.Length == 0) { Warn("That folder does not contain Ollama models."); return; }
         config.OllamaStore = store;
         RefreshModels();
     }
 
     void AddFolder()
     {
-        using var dialog = new FolderBrowserDialog { Description = "Pilih folder berisi file .gguf", UseDescriptionForTitle = true };
+        using var dialog = new FolderBrowserDialog { Description = "Choose a folder with .gguf files", UseDescriptionForTitle = true };
         if (dialog.ShowDialog(this) != DialogResult.OK || config.ModelDirs!.Contains(dialog.SelectedPath, StringComparer.OrdinalIgnoreCase)) return;
         config.ModelDirs!.Add(dialog.SelectedPath);
         RefreshModels();
@@ -283,7 +360,7 @@ sealed class MainForm : Form
     {
         if (!exiting && e.CloseReason == CloseReason.UserClosing && runner.State is RunState.Loading or RunState.Running
             && MessageBox.Show(this,
-                "Menutup launcher akan menghentikan model. Pakai minimize kalau model harus tetap jalan. Tutup sekarang?",
+                "Closing the launcher stops the model. Minimize it instead to keep the model running. Close now?",
                 Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
             e.Cancel = true;
         base.OnFormClosing(e);

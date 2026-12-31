@@ -118,15 +118,33 @@ try
     using var evil = new HttpRequestMessage(HttpMethod.Get, "/api/tags") { Headers = { { "Origin", "https://contoh.com" } } };
     Check("situs asing ditolak", (int)(await http.SendAsync(evil)).StatusCode == 403);
 
+    // Update
+    const string rel = "https://github.com/agnanzakariya/llama-launcher/releases/download/v1.2.0/LlamaLauncher-Setup-1.2.0";
+    JsonNode Release(string tag, string url, string digest) => JsonNode.Parse(
+        $$"""{"tag_name":"{{tag}}","assets":[{"name":"LlamaLauncher-Setup-1.2.0.exe","browser_download_url":"{{url}}.exe","digest":"{{digest}}"},{"name":"LlamaLauncher-Setup-1.2.0-SelfContained.exe","browser_download_url":"{{url}}-SelfContained.exe","digest":"{{digest}}"}]}""")!;
+    var now = new Version(1, 1, 9);
+    Check("rilis baru ditemukan", Updater.Parse(Release("v1.2.0", rel, "sha256:ab"), now, false) is { SetupUrl: rel + ".exe", Sha256: "ab" } u1 && u1.Version == new Version(1, 2, 0));
+    Check("varian SelfContained dipertahankan", Updater.Parse(Release("v1.2.0", rel, "sha256:ab"), now, true)?.SetupUrl == rel + "-SelfContained.exe");
+    Check("versi sama atau lama diabaikan", Updater.Parse(Release("v1.1.9", rel, "sha256:ab"), now, false) is null
+        && Updater.Parse(Release("v1.1.10", rel, "sha256:ab"), new(1, 2, 0), false) is null && Updater.Parse(Release("aneh", rel, ""), now, false) is null);
+    Check("unduhan dari tempat lain atau tanpa checksum ditolak", Updater.Parse(Release("v1.2.0", "https://contoh.com/x", "sha256:ab"), now, false) is { SetupUrl: null }
+        && Updater.Parse(Release("v1.2.0", rel, ""), now, false) is { SetupUrl: null });
+    var fileUrl = $"http://127.0.0.1:{up}/v1/models";
+    var good = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(await new HttpClient().GetByteArrayAsync(fileUrl)));
+    Check("installer dengan checksum benar diterima", File.Exists(await Updater.DownloadAsync(fileUrl, good, Path.Combine(tmp, "up"))));
+    var rejected = false;
+    try { await Updater.DownloadAsync(fileUrl, new string('0', 64), Path.Combine(tmp, "up")); } catch (InvalidDataException) { rejected = true; }
+    Check("installer dengan checksum salah dibuang", rejected && !File.Exists(Path.Combine(tmp, "up", "models")));
+
     // Runner
     var runner = new ServerRunner(Path.Combine(tmp, "log", "s.log"));
     await runner.StartAsync("tidak-ada.exe", "m", "m", 4096, FreePort(), port);
     Check("port terpakai dilaporkan", runner.State == RunState.Failed && runner.Error.Contains($"{port}"));
     await runner.StartAsync("tidak-ada.exe", "m", "m", 4096, FreePort(), FreePort());
-    Check("llama-server hilang dilaporkan", runner.State == RunState.Failed && runner.Error.Contains("gagal dibuka"));
+    Check("llama-server hilang dilaporkan", runner.State == RunState.Failed && runner.Error.Contains("Could not start"));
     await runner.StartAsync(Path.Combine(Environment.SystemDirectory, "where.exe"), "m", "m", 4096, FreePort(), FreePort());
     for (var i = 0; i < 50 && runner.State == RunState.Loading; i++) await Task.Delay(100);
-    Check("llama-server berhenti sendiri dilaporkan", runner.State == RunState.Failed && runner.Error.Contains("kode"));
+    Check("llama-server berhenti sendiri dilaporkan", runner.State == RunState.Failed && runner.Error.Contains("code"));
 }
 finally { Directory.Delete(tmp, true); }
 Console.WriteLine(failed == 0 ? "SEMUA LOLOS" : $"{failed} GAGAL");

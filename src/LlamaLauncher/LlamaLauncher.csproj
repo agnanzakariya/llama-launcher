@@ -6,7 +6,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <ApplicationIcon>..\..\assets\LlamaLauncher.ico</ApplicationIcon>
     <Product>Llama Launcher</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
