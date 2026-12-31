@@ -2,7 +2,7 @@
 #define AppName "Llama Launcher"
 #define AppExe "LlamaLauncher.exe"
 #ifndef AppVersion
-  #define AppVersion "1.0.3"
+  #define AppVersion "1.0.4"
 #endif
 #ifndef Suffix
   #define Suffix ""
@@ -12,6 +12,12 @@
 AppId={{B5B0B0A4-6B0C-4B5E-9C0E-2F6A4D1E7C31}
 AppName={#AppName}
 AppVersion={#AppVersion}
+AppPublisher=Agnan Zakariya
+AppPublisherURL=https://github.com/agnanzakariya/llama-launcher
+VersionInfoVersion={#AppVersion}
+VersionInfoCopyright=Copyright (c) 2026 Agnan Zakariya. MIT License.
+LicenseFile=..\LICENSE
+InfoBeforeFile=before-install.txt
 AppMutex=LlamaLauncherSingleInstance
 DefaultDirName={autopf}\LlamaLauncher
 DisableProgramGroupPage=yes
@@ -40,6 +46,7 @@ Type: files; Name: "{app}\hostpolicy.dll"
 
 [Files]
 Source: "..\artifacts\publish{#Suffix}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

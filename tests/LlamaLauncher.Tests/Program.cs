@@ -55,9 +55,11 @@ try
     Check("port salah ditolak", new[] { ("abc", "8081"), ("80", "8081"), ("70000", "8081"), ("8081", "8081"), ("", "8081") }
         .All(p => !LauncherConfig.TryParsePorts(p.Item1, p.Item2, out _, out _)));
     var cfg = Path.Combine(tmp, "data", "launcher.json");
-    new LauncherConfig { OllamaPort = 21500, LastModel = "x", Aliases = { ["x"] = "y" } }.Save(cfg);
+    new LauncherConfig { OllamaPort = 21500, LastModel = "x", AutoUpdateCheck = false, Aliases = { ["x"] = "y" } }.Save(cfg);
     var back = LauncherConfig.Load(cfg);
-    Check("pengaturan tersimpan", back.OllamaPort == 21500 && back.LastModel == "x" && back.Aliases["x"] == "y");
+    Check("pengaturan tersimpan", back.OllamaPort == 21500 && back.LastModel == "x" && back.Aliases["x"] == "y" && !back.AutoUpdateCheck);
+    File.WriteAllText(cfg, """{"ollama_port":21500}""");
+    Check("cek update otomatis menyala secara bawaan", LauncherConfig.Load(cfg).AutoUpdateCheck);
     File.WriteAllText(cfg, "{rusak");
     Check("pengaturan rusak kembali ke bawaan", LauncherConfig.Load(cfg).OllamaPort == 11434);
 

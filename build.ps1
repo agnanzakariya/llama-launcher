@@ -3,7 +3,9 @@
 # -SelfContained menyertakan runtime .NET (installer lebih besar, bisa dipasang di PC tanpa .NET 11).
 # Ditandatangani otomatis bila ada sertifikat dari installer\new-signing-cert.ps1,
 # atau pakai sertifikat lain di penyimpanan Windows lewat -CertThumbprint.
-param([string]$Version = '1.0.3', [switch]$SelfContained, [string]$CertThumbprint)
+# -Stage App atau Installer menjalankan setengahnya saja, supaya CI bisa menandatangani di antaranya.
+param([string]$Version = '1.0.4', [switch]$SelfContained, [string]$CertThumbprint,
+    [ValidateSet('All', 'App', 'Installer')][string]$Stage = 'All')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 function Invoke-Step([scriptblock]$Command) { & $Command; if ($LASTEXITCODE -ne 0) { throw "Gagal (kode $LASTEXITCODE): $Command" } }
@@ -26,15 +28,27 @@ if ($CertThumbprint) {
     $signArgs = 'sign', '/sha1', $CertThumbprint, '/fd', 'SHA256', '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256'
 } else { Write-Warning 'Tidak ada sertifikat: hasil build tidak ditandatangani.' }
 
-Invoke-Step { dotnet run --project "$root\tests\LlamaLauncher.Tests" -c Release }
 $suffix = if ($SelfContained) { '-SelfContained' } else { '' }
 $publish = "$root\artifacts\publish$suffix"
-if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
-$self = $SelfContained.ToString().ToLower()
-Invoke-Step { dotnet publish "$root\src\LlamaLauncher" -c Release -r win-x64 --self-contained $self -p:Version=$Version -p:DebugType=none -o $publish }
+if ($Stage -ne 'Installer') {
+    Invoke-Step { dotnet run --project "$root\tests\LlamaLauncher.Tests" -c Release }
+    if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
+    $self = $SelfContained.ToString().ToLower()
+    Invoke-Step { dotnet publish "$root\src\LlamaLauncher" -c Release -r win-x64 --self-contained $self -p:Version=$Version -p:DebugType=none -o $publish }
+    if ($SelfContained) {
+        # Lisensi runtime .NET yang ikut dibagikan.
+        $dotnet = Split-Path (Get-Command dotnet).Source
+        Copy-Item "$dotnet\LICENSE.txt" "$publish\DOTNET-LICENSE.txt"
+        Copy-Item "$dotnet\ThirdPartyNotices.txt" "$publish\DOTNET-ThirdPartyNotices.txt"
+    }
+    if ($signArgs) {
+        Invoke-Step { & $signtool @signArgs "$publish\LlamaLauncher.exe" "$publish\LlamaLauncher.dll" }
+    }
+}
+if ($Stage -eq 'App') { return }
+
 $isccArgs = '/Qp', "/DAppVersion=$Version", "/DSuffix=$suffix"
 if ($signArgs) {
-    Invoke-Step { & $signtool @signArgs "$publish\LlamaLauncher.exe" "$publish\LlamaLauncher.dll" }
     # Inno Setup menandatangani installer dan uninstaller; $q dan $f diganti oleh Inno.
     $isccArgs += '/DSign', ('/Ssigner=$q' + $signtool + '$q ' + ($signArgs -join ' ') + ' $f')
 }

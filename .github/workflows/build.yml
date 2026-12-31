@@ -1,0 +1,136 @@
+name: Build
+
+# Setiap push dan pull request: uji dan buat installer.
+# Tag v*: setelah SignPath diatur, tanda tangani lalu buat draft rilis.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 340
+    env:
+      SIGN: ${{ github.ref_type == 'tag' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      signed: ${{ env.SIGN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - id: version
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content src/LlamaLauncher/LlamaLauncher.csproj)).Project.PropertyGroup.Version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME tidak cocok dengan versi $version di csproj."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Test and build the app
+        shell: powershell
+        run: |
+          .\build.ps1 -Version ${{ steps.version.outputs.version }} -Stage App
+          .\build.ps1 -Version ${{ steps.version.outputs.version }} -Stage App -SelfContained
+
+      - name: Upload app files
+        id: app
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-unsigned
+          if-no-files-found: error
+          path: |
+            artifacts/publish/LlamaLauncher.exe
+            artifacts/publish/LlamaLauncher.dll
+            artifacts/publish-SelfContained/LlamaLauncher.exe
+            artifacts/publish-SelfContained/LlamaLauncher.dll
+
+      - name: Sign app files
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: llama-launcher
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: artifacts
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+
+      - name: Build installers
+        shell: powershell
+        run: |
+          .\build.ps1 -Version ${{ steps.version.outputs.version }} -Stage Installer
+          .\build.ps1 -Version ${{ steps.version.outputs.version }} -Stage Installer -SelfContained
+
+      - name: Upload installers
+        id: installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-unsigned
+          if-no-files-found: error
+          path: artifacts/LlamaLauncher-Setup-*.exe
+
+      - name: Sign installers
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: llama-launcher
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: artifacts/signed
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+
+      - name: Check signatures
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $files = @(Get-Item artifacts/signed/*.exe, artifacts/publish*/LlamaLauncher.exe, artifacts/publish*/LlamaLauncher.dll)
+          $files | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_
+            "$($_.Name): $($s.Status)"
+            if ($s.Status -ne 'Valid') { throw "$($_.Name) tidak ditandatangani dengan benar." }
+          }
+
+      - name: Upload signed installers
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-signed
+          if-no-files-found: error
+          path: artifacts/signed/*.exe
+
+  release:
+    needs: build
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer-signed
+      # Draft: baru terlihat pengguna setelah diterbitkan manual.
+      - run: gh release create "$GITHUB_REF_NAME" *.exe --draft --title "Llama Launcher ${{ needs.build.outputs.version }}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

@@ -36,7 +36,8 @@ sealed class MainForm : Form
         HideSelection = false, HeaderStyle = ColumnHeaderStyle.Nonclickable, MinimumSize = new(0, 110)
     };
     readonly ComboBox ctx = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 90 };
-    readonly CheckBox auto = new() { Text = "Start automatically with Windows", AutoSize = true, Margin = new(16, 6, 3, 3) };
+    readonly CheckBox auto = new() { Text = "Start automatically with Windows", AutoSize = true, Margin = new(6, 6, 3, 3) };
+    readonly CheckBox autoUpdate = new() { Text = "Check for updates automatically", AutoSize = true, Margin = new(16, 6, 3, 3) };
     readonly TextBox apiPort = new() { Width = 70 }, llamaPort = new() { Width = 70 };
     readonly Button run, stop, chat;
 
@@ -54,8 +55,8 @@ sealed class MainForm : Form
         using (var icon = typeof(MainForm).Assembly.GetManifestResourceStream("icon")!) Icon = tray.Icon = new Icon(icon);
         Font = new Font("Segoe UI", 9.5f);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new(820, 620);
-        MinimumSize = new(740, 600);
+        ClientSize = new(820, 655);
+        MinimumSize = new(740, 635);
         StartPosition = FormStartPosition.CenterScreen;
 
         run = MakeButton("Run", async () => await StartModel(true));
@@ -94,6 +95,9 @@ sealed class MainForm : Form
             auto.Checked = Autostart.Enabled;
         };
 
+        autoUpdate.Checked = config.AutoUpdateCheck;
+        autoUpdate.Click += (_, _) => { config.AutoUpdateCheck = autoUpdate.Checked; config.Save(configPath); };
+
         RefreshModels();
         if (autoRun) WindowState = FormWindowState.Minimized;
         Shown += async (_, _) =>
@@ -102,14 +106,14 @@ sealed class MainForm : Form
             var wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => BeginInvoke(ShowWindow), null, Timeout.Infinite, false);
             FormClosed += (_, _) => { wait.Unregister(null); tray.Dispose(); };
             Updater.CleanUp();
-            updateTimer.Tick += async (_, _) => await CheckForUpdates(false);
+            updateTimer.Tick += async (_, _) => { if (config.AutoUpdateCheck) await CheckForUpdates(false); };
             updateTimer.Start();
             if (autoRun)
             {
                 Hide();
                 await StartModel(false);
             }
-            await CheckForUpdates(false);
+            if (config.AutoUpdateCheck) await CheckForUpdates(false);
         };
         timer.Tick += (_, _) => ShowState();
         timer.Start();
@@ -162,7 +166,8 @@ sealed class MainForm : Form
         Path("Model folders", dirsText, "Add…", AddFolder);
         Wide(new Label { Text = "Choose a model to run:", AutoSize = true, Margin = new(3, 12, 3, 4) });
         Wide(list, true);
-        Wide(Row(Caption("Context (tokens)"), ctx, auto, MakeButton("Refresh list", RefreshModels)));
+        Wide(Row(Caption("Context (tokens)"), ctx, MakeButton("Refresh list", RefreshModels)));
+        Wide(Row(auto, autoUpdate));
         Wide(Row(Caption("Ollama API port"), apiPort, Caption("llama.cpp / chat port"), llamaPort, MakeButton("Default ports", () =>
         {
             apiPort.Text = $"{LauncherConfig.DefaultOllamaPort}";

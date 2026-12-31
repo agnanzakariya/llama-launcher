@@ -1,0 +1,14 @@
+Llama Launcher is free, open source software under the MIT License.
+
+What setup changes on this computer
+- Installs the app for your user account and adds a Start menu shortcut.
+- Starts the app when you sign in to Windows and adds a desktop icon, if you leave those options selected on the next pages.
+- You can remove the app at any time from Windows Settings > Apps.
+
+Privacy
+- The app has no telemetry. Models, prompts and settings stay on this computer.
+- It contacts GitHub when it starts and every 6 hours to look for a new version. GitHub can see your IP address.
+- To turn this off, clear "Check for updates automatically" in the app.
+
+Full privacy policy:
+https://github.com/agnanzakariya/llama-launcher/blob/main/PRIVACY.md

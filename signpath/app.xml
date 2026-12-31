@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration, slug: app -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="Llama Launcher" product-version="${version}">
+      <include path="publish/LlamaLauncher.exe" />
+      <include path="publish/LlamaLauncher.dll" />
+      <include path="publish-SelfContained/LlamaLauncher.exe" />
+      <include path="publish-SelfContained/LlamaLauncher.dll" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

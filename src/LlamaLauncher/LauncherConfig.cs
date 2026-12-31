@@ -25,6 +25,8 @@ public sealed class LauncherConfig
     public int Ctx { get; set; } = 8192;
     public int OllamaPort { get; set; } = DefaultOllamaPort;
     public int LlamaPort { get; set; } = DefaultLlamaPort;
+    /// <summary>Cek versi baru di GitHub saat dibuka dan setiap 6 jam.</summary>
+    public bool AutoUpdateCheck { get; set; } = true;
     /// <summary>Nama khusus per path model, untuk aplikasi yang menyimpan nama model.</summary>
     public Dictionary<string, string> Aliases { get; set; } = [];
 

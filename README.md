@@ -4,6 +4,8 @@
 
 Aplikasi Windows untuk memilih dan menjalankan model GGUF lokal dengan [llama.cpp](https://github.com/ggml-org/llama.cpp), lalu menyediakannya lewat API berformat Ollama.
 
+> **English:** A Windows launcher for local GGUF models. It runs llama.cpp and exposes an Ollama-compatible API on `127.0.0.1`, so apps that only support Ollama can use it.
+
 Aplikasi yang hanya mendukung Ollama bisa langsung memakai model di `llama-server` tanpa memasang Ollama.
 
 ## Unduh
@@ -13,7 +15,9 @@ Ambil installer dari [halaman Releases](https://github.com/agnanzakariya/llama-l
 - **SelfContained (47 MB):** pilihan paling aman, .NET sudah termasuk.
 - **Versi biasa (2 MB):** kalau PC sudah punya .NET 11.
 
-Installer ditandatangani dengan sertifikat self-signed, jadi Windows SmartScreen masih bisa menampilkan peringatan.
+Installer 1.0.3 ditandatangani dengan sertifikat self-signed, jadi Windows SmartScreen masih bisa menampilkan peringatan. Pendaftaran ke SignPath Foundation sedang disiapkan; lihat [Code signing policy](#code-signing-policy).
+
+Untuk mencopot: Windows Settings > Apps > Llama Launcher > Uninstall.
 
 ## Fitur
 
@@ -21,7 +25,7 @@ Installer ditandatangani dengan sertifikat self-signed, jadi Windows SmartScreen
 - Ganti model, panjang konteks, dan port dari satu jendela.
 - Bisa menyala otomatis bersama Windows dengan model terakhir.
 - Tetap berjalan di background saat di-minimize, dengan ikon di dekat jam.
-- Memberi tahu kalau ada versi baru di GitHub Releases, dan bisa memasangnya langsung dari aplikasi. Pengecekan dilakukan saat aplikasi dibuka dan setiap 6 jam.
+- Memberi tahu kalau ada versi baru di GitHub Releases, dan bisa memasangnya langsung dari aplikasi. Pengecekan dilakukan saat aplikasi dibuka dan setiap 6 jam, dan bisa dimatikan.
 - Memberi peringatan kalau RAM kosong tidak cukup untuk model yang dipilih.
 - Hanya bisa diakses dari komputer sendiri (`127.0.0.1`).
 
@@ -70,3 +74,11 @@ dotnet run --project tests\LlamaLauncher.Tests
 - Input gambar belum didukung karena file `mmproj` tidak dimuat.
 - Unduh dan hapus model lewat API Ollama (`/api/pull`, `/api/delete`) tidak tersedia.
 - Sebagian model dari Ollama mungkin tidak cocok dengan llama.cpp.
+
+## Code signing policy
+
+SignPath Foundation signing is being prepared and is not active yet. Roles, build process and current status are in the [code signing policy](CODE_SIGNING_POLICY.md). See also the [privacy policy](PRIVACY.md).
+
+## Lisensi
+
+[MIT](LICENSE). Runtime .NET di installer SelfContained memakai lisensinya sendiri, yang ikut terpasang bersama aplikasi.

@@ -6,9 +6,13 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <ApplicationIcon>..\..\assets\LlamaLauncher.ico</ApplicationIcon>
     <Product>Llama Launcher</Product>
+    <Company>Agnan Zakariya</Company>
+    <Copyright>Copyright (c) 2026 Agnan Zakariya. MIT License.</Copyright>
+    <!-- SignPath mensyaratkan versi produk yang sama persis di semua file -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
