@@ -26,6 +26,15 @@ static class Autostart
     }
 }
 
+static class Foreground
+{
+    [DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int process);
+
+    /// <summary>Izinkan proses launcher yang sudah berjalan maju ke depan.</summary>
+    public static void AllowOthers() => AllowSetForegroundWindow(-1);
+}
+
 static class Memory
 {
     [StructLayout(LayoutKind.Sequential)]

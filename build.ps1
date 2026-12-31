@@ -1,7 +1,7 @@
 # Build, uji, dan buat installer. Hasil: artifacts\LlamaLauncher-Setup-<versi>.exe
 # (dengan -SelfContained: artifacts\LlamaLauncher-Setup-<versi>-SelfContained.exe)
 # -SelfContained menyertakan runtime .NET (installer lebih besar, bisa dipasang di PC tanpa .NET 11).
-param([string]$Version = '1.0.1', [switch]$SelfContained)
+param([string]$Version = '1.0.2', [switch]$SelfContained)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 function Invoke-Step([scriptblock]$Command) { & $Command; if ($LASTEXITCODE -ne 0) { throw "Gagal (kode $LASTEXITCODE): $Command" } }

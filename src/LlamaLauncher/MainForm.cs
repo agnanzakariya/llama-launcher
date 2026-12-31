@@ -14,6 +14,11 @@ sealed class MainForm : Form
     readonly System.Windows.Forms.Timer timer = new() { Interval = 300 };
     (RunState, string)? shown;
 
+    readonly NotifyIcon tray = new() { Text = Title, Visible = true };
+    readonly ToolStripMenuItem trayStop = new("Hentikan model");
+    FormWindowState restoreState = FormWindowState.Normal;
+    bool loaded, exiting, hintShown;
+
     readonly Label serverText = Info(), ollamaText = Info(), dirsText = Info(), status = Info();
     readonly ListView list = new()
     {
@@ -25,7 +30,8 @@ sealed class MainForm : Form
     readonly TextBox apiPort = new() { Width = 70 }, llamaPort = new() { Width = 70 };
     readonly Button run, stop, chat;
 
-    public MainForm(string configPath, bool autoRun)
+    /// <param name="show">Sinyal dari launcher kedua untuk menampilkan jendela ini.</param>
+    public MainForm(string configPath, bool autoRun, WaitHandle show)
     {
         this.configPath = configPath;
         config = LauncherConfig.Load(configPath);
@@ -35,7 +41,7 @@ sealed class MainForm : Form
         runner = new ServerRunner(logPath);
 
         Text = Title;
-        using (var icon = typeof(MainForm).Assembly.GetManifestResourceStream("icon")!) Icon = new Icon(icon);
+        using (var icon = typeof(MainForm).Assembly.GetManifestResourceStream("icon")!) Icon = tray.Icon = new Icon(icon);
         Font = new Font("Segoe UI", 9.5f);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new(820, 560);
@@ -46,6 +52,13 @@ sealed class MainForm : Form
         stop = MakeButton("Hentikan", async () => await runner.StopAsync());
         chat = MakeButton("Buka chat", () => Open($"http://127.0.0.1:{runner.LlamaPort}"));
         BuildLayout();
+
+        trayStop.Click += async (_, _) => await runner.StopAsync();
+        tray.ContextMenuStrip = new ContextMenuStrip();
+        tray.ContextMenuStrip.Items.AddRange([
+            new ToolStripMenuItem("Buka Llama Launcher", null, (_, _) => ShowWindow()), trayStop, new ToolStripSeparator(),
+            new ToolStripMenuItem("Keluar", null, (_, _) => { exiting = true; Close(); })]);
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
 
         list.Columns.Add("Model", 540);
         list.Columns.Add("Ukuran", 90);
@@ -66,10 +79,37 @@ sealed class MainForm : Form
 
         RefreshModels();
         if (autoRun) WindowState = FormWindowState.Minimized;
-        Shown += async (_, _) => { if (autoRun) await StartModel(false); };
+        Shown += async (_, _) =>
+        {
+            loaded = true;
+            var wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => BeginInvoke(ShowWindow), null, Timeout.Infinite, false);
+            FormClosed += (_, _) => { wait.Unregister(null); tray.Dispose(); };
+            if (!autoRun) return;
+            Hide();
+            await StartModel(false);
+        };
         timer.Tick += (_, _) => ShowState();
         timer.Start();
         ShowState();
+    }
+
+    void ShowWindow()
+    {
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = restoreState;
+        Activate();
+    }
+
+    // Minimize: jendela disembunyikan, model tetap jalan, ikon tersisa di dekat jam.
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (!loaded) return;
+        if (WindowState != FormWindowState.Minimized) { restoreState = WindowState; return; }
+        Hide();
+        if (hintShown) return;
+        hintShown = true;
+        tray.ShowBalloonTip(4000, Title, "Launcher tetap berjalan di background. Klik ikon ini untuk membukanya lagi.", ToolTipIcon.Info);
     }
 
     void BuildLayout()
@@ -160,19 +200,19 @@ sealed class MainForm : Form
         var model = Selected;
         if (!ask && !string.Equals(model?.Path, config.LastModel, StringComparison.OrdinalIgnoreCase))
         {
-            WindowState = FormWindowState.Normal;
+            ShowWindow();
             status.Text = "Belum ada model terakhir. Pilih model lalu klik Jalankan.";
             return;
         }
         if (model is null || config.LlamaServer.Length == 0)
         {
-            WindowState = FormWindowState.Normal;
+            ShowWindow();
             Warn("Pilih model dan llama-server dulu.");
             return;
         }
         if (!LauncherConfig.TryParsePorts(apiPort.Text, llamaPort.Text, out var api, out var llama))
         {
-            WindowState = FormWindowState.Normal;
+            ShowWindow();
             Warn("Port harus angka 1024 sampai 65535, dan keduanya harus berbeda.");
             return;
         }
@@ -206,9 +246,11 @@ sealed class MainForm : Form
         };
         var busy = runner.State is RunState.Loading or RunState.Running;
         run.Text = busy ? "Terapkan / ganti model" : "Jalankan";
-        stop.Enabled = busy;
+        stop.Enabled = trayStop.Enabled = busy;
+        var tip = $"{Title} - {status.Text.Split('\n')[0]}";
+        tray.Text = tip.Length > 120 ? tip[..120] + "…" : tip;
         chat.Enabled = runner.State == RunState.Running;
-        if (runner.State == RunState.Failed && WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        if (runner.State == RunState.Failed && !Visible && loaded) ShowWindow();
     }
 
     void PickServer()
@@ -239,7 +281,7 @@ sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (e.CloseReason == CloseReason.UserClosing && runner.State is RunState.Loading or RunState.Running
+        if (!exiting && e.CloseReason == CloseReason.UserClosing && runner.State is RunState.Loading or RunState.Running
             && MessageBox.Show(this,
                 "Menutup launcher akan menghentikan model. Pakai minimize kalau model harus tetap jalan. Tutup sekarang?",
                 Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)

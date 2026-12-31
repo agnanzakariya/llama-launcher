@@ -20,6 +20,7 @@ Installer belum punya tanda tangan digital, jadi Windows SmartScreen bisa menamp
 - Mencari `llama-server.exe`, file `.gguf`, dan folder model Ollama secara otomatis.
 - Ganti model, panjang konteks, dan port dari satu jendela.
 - Bisa menyala otomatis bersama Windows dengan model terakhir.
+- Tetap berjalan di background saat di-minimize, dengan ikon di dekat jam.
 - Memberi peringatan kalau RAM kosong tidak cukup untuk model yang dipilih.
 - Hanya bisa diakses dari komputer sendiri (`127.0.0.1`).
 
